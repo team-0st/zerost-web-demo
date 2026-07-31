@@ -301,6 +301,84 @@ body {
 .ing b { display: block; font-size: 16px; margin-top: 2px; }
 .ing small { color: var(--muted); font-size: 11px; }
 
+.recipe-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 8px;
+}
+
+.recipe-tab {
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.recipe-tab.on {
+  background: #e8f1ff;
+  border-color: var(--blue);
+  color: var(--blue-dark);
+}
+
+.recipe-card { margin-top: 8px; }
+
+.recipe-card-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.recipe-done-badge {
+  margin-top: 0 !important;
+  font-size: 11px;
+  background: #e6f7f1;
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+
+.recipe-tag {
+  font-size: 11px;
+  font-weight: 700;
+  background: #fff3d6;
+  color: #a8710a;
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+
+.recipe-ing-row {
+  display: flex;
+  gap: 12px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+.recipe-ing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.recipe-ing img,
+.recipe-ing-emoji {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+  font-size: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.recipe-ing small {
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
 .camera { height: 100%; display: flex; }
 .viewfinder {
   flex: 1;
