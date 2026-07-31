@@ -431,6 +431,18 @@ export default function App() {
             <li className={state.gachaDone ? 'done' : ''}>가챠·보상</li>
           </ol>
         </div>
+        <div className="card promo">
+          <strong>알맹상점 × 제로스트</strong>
+          <p>파트너 샵에서 올린 파일럿 홍보글입니다. 모집·보상 안내를 확인할 수 있어요.</p>
+          <a
+            className="promo-link"
+            href="https://blog.naver.com/almangmarket/224350950397"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            알맹상점 홍보글 보기
+          </a>
+        </div>
       </>
     )
     primary = { label: '홈으로', onClick: () => go('home') }

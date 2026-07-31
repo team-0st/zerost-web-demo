@@ -371,6 +371,25 @@ body {
   color: #8b95a1;
 }
 
+.card.promo p {
+  margin-bottom: 10px;
+  color: var(--muted);
+}
+
+.promo-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: #f2f4f6;
+  color: var(--blue, #3182f6);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
 .hero-stage {
   margin-bottom: 4px;
 }
