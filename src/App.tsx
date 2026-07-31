@@ -622,7 +622,7 @@ function GachaStage({
           alt=""
           className={`gacha-layer ${pulling && frame < 4 ? 'show' : ''} ${shake ? 'shake' : ''}`}
         />
-        {GACHA_BANGS.map((src, i) => (
+        {GACHA_BANGS.map((src) => (
           <img
             key={src}
             src={src}
