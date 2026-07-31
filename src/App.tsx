@@ -347,7 +347,7 @@ export default function App() {
       <>
         <img src="/brand/beginner_green.png" alt="" className="hero" />
         <div className="card celebrate">
-          <strong>마녀스프가 완성됐어요</strong>
+          <strong>초보 그린 스프가 완성됐어요</strong>
           <div className="reward-row">
             <span>
               <img src="/brand/eco_jam.png" alt="" /> 에코잼 +80
