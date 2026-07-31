@@ -21,8 +21,8 @@ html, body, #root {
 
 body {
   background:
-    radial-gradient(100% 70% at 50% 0%, #EAF3E0 0%, #CFE6BE 55%),
-    #CFE6BE;
+    radial-gradient(100% 70% at 50% 0%, #243447 0%, #0b1020 55%),
+    #0b1020;
 }
 
 .page {
