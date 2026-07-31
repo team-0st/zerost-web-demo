@@ -174,7 +174,7 @@ body {
 .hero.wide {
   width: 100%;
   max-height: 160px;
-  object-fit: contain;
+  object-fit: cover;
   border-radius: 16px;
 }
 
@@ -222,7 +222,6 @@ body {
 .inline-emoji {
   width: 18px;
   height: 18px;
-  object-fit: contain;
   vertical-align: -3px;
 }
 
