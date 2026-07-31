@@ -1,16 +1,72 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
+  BEGINNER_RECIPES,
   GUIDE_STEPS,
+  HIDDEN_RECIPES,
   INGREDIENT_META,
+  LEGENDARY_RECIPES,
   MAIN_TABS,
   MISSION,
+  RECIPE_INGREDIENTS,
+  WEEKLY_RECIPES,
   type DemoState,
   type IngredientId,
+  type RecipeEntry,
   type Screen,
   initialState,
   tdsIconUrl,
 } from './demoState'
 import { vibratePulling, vibrateSuccess, vibrateTap } from './haptics'
+
+type RecipeTab = 'beginner' | 'weekly' | 'hidden' | 'legendary'
+
+const RECIPE_TABS: { id: RecipeTab; label: string }[] = [
+  { id: 'beginner', label: '입문' },
+  { id: 'weekly', label: '일반' },
+  { id: 'hidden', label: '히든' },
+  { id: 'legendary', label: '전설' },
+]
+
+function RecipeIngredientRow({ ingredientIds }: { ingredientIds: string[] }) {
+  return (
+    <div className="recipe-ing-row">
+      {ingredientIds.map((id) => {
+        const meta = RECIPE_INGREDIENTS[id]
+        return (
+          <div key={id} className="recipe-ing">
+            {meta?.src ? (
+              <img src={meta.src} alt="" />
+            ) : (
+              <span className="recipe-ing-emoji">{meta?.emoji ?? '❓'}</span>
+            )}
+            <small>{meta?.label ?? id}</small>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+function RecipeCard({
+  recipe,
+  done,
+  tag,
+}: {
+  recipe: RecipeEntry
+  done?: boolean
+  tag?: string
+}) {
+  return (
+    <div className="card recipe-card">
+      <div className="recipe-card-top">
+        <strong>{recipe.name}</strong>
+        {tag ? <span className="recipe-tag">{tag}</span> : null}
+        {done ? <span className="ok recipe-done-badge">완료</span> : null}
+      </div>
+      <RecipeIngredientRow ingredientIds={recipe.ingredientIds} />
+    </div>
+  )
+}
 
 const GACHA_PRIZES = ['전설 당근 스티커', '알맹 포인트 +200', '히든 버섯', '에코잼 +50']
 const GACHA_BANGS = [
@@ -40,6 +96,7 @@ export default function App() {
   const [brewFrame, setBrewFrame] = useState(0)
   const [gachaFrame, setGachaFrame] = useState(0)
   const [checkStamp, setCheckStamp] = useState<'pending' | 'progress' | 'done'>('pending')
+  const [recipeTab, setRecipeTab] = useState<RecipeTab>('beginner')
 
   const tip = GUIDE_STEPS[state.guideStep]?.tip ?? ''
   const activeTab = tabForScreen(state.screen)
@@ -293,10 +350,13 @@ export default function App() {
     note = '시연 생략: 실제 카메라 · 관리자 승인 · 갤러리 금지 강제'
     body = (
       <div className="camera">
-        <div className="viewfinder">
-          <img src="/brand/emoji/camera.png" alt="" className="cam-icon" />
-          <span>시연용 카메라</span>
-          <small>실제 앱은 갤러리 없이 즉시 촬영만 허용해요</small>
+        <div className="viewfinder photo">
+          <img
+            src="/brand/missions/tumbler-photo.jpg"
+            alt="텀블러 사용 인증 사진"
+            className="viewfinder-photo"
+          />
+          <span className="viewfinder-caption">촬영 완료 · 텀블러 사용</span>
         </div>
       </div>
     )
@@ -347,7 +407,7 @@ export default function App() {
       <>
         <img src="/brand/beginner_green.png" alt="" className="hero" />
         <div className="card celebrate">
-          <strong>마녀스프가 완성됐어요</strong>
+          <strong>초록 입문 스프가 완성됐어요</strong>
           <div className="reward-row">
             <span>
               <img src="/brand/eco_jam.png" alt="" /> 에코잼 +80
@@ -403,14 +463,40 @@ export default function App() {
 
   if (state.screen === 'recipes') {
     title = '레시피'
-    note = '시연 생략: 히든·전설 잠금 · 주간 로테이션 전체'
+    note = '시연 생략: 레시피 상세 화면 · 히든·전설 실제 제작(특수 재료 미지급)'
+    const recipeList: RecipeEntry[] =
+      recipeTab === 'weekly'
+        ? WEEKLY_RECIPES
+        : recipeTab === 'hidden'
+          ? HIDDEN_RECIPES
+          : recipeTab === 'legendary'
+            ? LEGENDARY_RECIPES
+            : BEGINNER_RECIPES
+    const recipeTag = recipeTab === 'hidden' ? '히든' : recipeTab === 'legendary' ? '전설' : undefined
     body = (
       <>
-        <img src="/brand/beginner_green.png" alt="" className="hero" />
-        <div className="card">
-          <strong>이번 주 공개 레시피</strong>
-          <p>초보 그린 스프 · 시연에서는 열람만 가능해요</p>
+        <div className="recipe-tabs" role="tablist">
+          {RECIPE_TABS.map((tabItem) => (
+            <button
+              key={tabItem.id}
+              type="button"
+              role="tab"
+              aria-selected={recipeTab === tabItem.id}
+              className={`recipe-tab ${recipeTab === tabItem.id ? 'on' : ''}`}
+              onClick={() => setRecipeTab(tabItem.id)}
+            >
+              {tabItem.label}
+            </button>
+          ))}
         </div>
+        {recipeList.map((recipe) => (
+          <RecipeCard
+            key={recipe.id}
+            recipe={recipe}
+            tag={recipeTag}
+            done={recipe.id === 'beginner-green' && state.soupMade}
+          />
+        ))}
       </>
     )
     primary = { label: '제작으로 이동', onClick: () => go('ingredients') }
@@ -622,7 +708,7 @@ function GachaStage({
           alt=""
           className={`gacha-layer ${pulling && frame < 4 ? 'show' : ''} ${shake ? 'shake' : ''}`}
         />
-        {GACHA_BANGS.map((src, i) => (
+        {GACHA_BANGS.map((src) => (
           <img
             key={src}
             src={src}
