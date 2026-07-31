@@ -539,7 +539,7 @@ function ResourceStrip({ state, large }: { state: DemoState; large?: boolean }) 
         <b>{state.almangPoints}</b>
       </div>
       <div>
-        <img src="/brand/emoji/carrot.png" alt="" />
+        <img src="/brand/emoji/soup.png" alt="" />
         <small>재료</small>
         <b>{Object.values(state.ingredients).reduce((a, b) => a + b, 0)}</b>
       </div>
