@@ -1,35 +1,110 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   GUIDE_STEPS,
   INGREDIENT_META,
+  MAIN_TABS,
   MISSION,
   type DemoState,
   type IngredientId,
   type Screen,
   initialState,
+  tdsIconUrl,
 } from './demoState'
+import { vibratePulling, vibrateSuccess, vibrateTap } from './haptics'
 
 const GACHA_PRIZES = ['전설 당근 스티커', '알맹 포인트 +200', '히든 버섯', '에코잼 +50']
+const GACHA_BANGS = [
+  '/brand/gacha/gacha-bang-a.png',
+  '/brand/gacha/gacha-bang-b.png',
+  '/brand/gacha/gacha-bang-c.png',
+]
 
 function syncGuide(screen: Screen, step: number): number {
   const idx = GUIDE_STEPS.findIndex((g) => g.screen === screen)
   return idx >= 0 ? idx : step
 }
 
+function tabForScreen(screen: Screen): (typeof MAIN_TABS)[number]['id'] | null {
+  if (screen === 'intro') return null
+  if (screen === 'home' || screen === 'missions' || screen === 'verify') return 'home'
+  if (screen === 'ingredients' || screen === 'soup' || screen === 'brewing') return 'ingredients'
+  if (screen === 'gacha' || screen === 'gachaPull') return 'gacha'
+  if (screen === 'recipes') return 'recipes'
+  return 'profile'
+}
+
+type Cta = { label: string; onClick: () => void; disabled?: boolean }
+
 export default function App() {
   const [state, setState] = useState<DemoState>(() => initialState())
-
-  useEffect(() => {
-    document.documentElement.dataset.screen = state.screen
-  }, [state.screen])
+  const [brewFrame, setBrewFrame] = useState(0)
+  const [gachaFrame, setGachaFrame] = useState(0)
+  const [checkStamp, setCheckStamp] = useState<'pending' | 'progress' | 'done'>('pending')
 
   const tip = GUIDE_STEPS[state.guideStep]?.tip ?? ''
+  const activeTab = tabForScreen(state.screen)
   const totalIngredients = useMemo(
     () => Object.values(state.ingredients).reduce((a, b) => a + b, 0),
     [state.ingredients],
   )
 
+  useEffect(() => {
+    if (state.screen !== 'brewing') return
+    vibratePulling()
+    setBrewFrame(0)
+    const id = window.setInterval(() => setBrewFrame((f) => f + 1), 220)
+    const done = window.setTimeout(() => {
+      window.clearInterval(id)
+      vibrateSuccess()
+      setState((s) => ({
+        ...s,
+        screen: 'soup',
+        guideStep: syncGuide('soup', s.guideStep),
+      }))
+    }, 1600)
+    return () => {
+      window.clearInterval(id)
+      window.clearTimeout(done)
+    }
+  }, [state.screen])
+
+  useEffect(() => {
+    if (state.screen !== 'gachaPull') return
+    vibratePulling()
+    setGachaFrame(0)
+    const id = window.setInterval(() => setGachaFrame((f) => f + 1), 180)
+    const done = window.setTimeout(() => {
+      window.clearInterval(id)
+      const prize = GACHA_PRIZES[Math.floor(Math.random() * GACHA_PRIZES.length)]
+      vibrateSuccess()
+      setState((s) => ({
+        ...s,
+        ecoJam: s.ecoJam - 100,
+        gachaDone: true,
+        gachaPrize: prize,
+        almangPoints: s.almangPoints + (prize.includes('200') ? 200 : 0),
+        screen: 'gacha',
+        guideStep: syncGuide('gacha', s.guideStep),
+      }))
+    }, 1400)
+    return () => {
+      window.clearInterval(id)
+      window.clearTimeout(done)
+    }
+  }, [state.screen])
+
+  useEffect(() => {
+    if (!state.checkedIn) {
+      setCheckStamp('pending')
+      return
+    }
+    setCheckStamp('progress')
+    const t = window.setTimeout(() => setCheckStamp('done'), 350)
+    return () => window.clearTimeout(t)
+  }, [state.checkedIn])
+
   function go(screen: Screen) {
+    vibrateTap()
     setState((s) => ({
       ...s,
       screen,
@@ -38,11 +113,16 @@ export default function App() {
   }
 
   function reset() {
+    vibrateTap()
     setState(initialState())
+    setBrewFrame(0)
+    setGachaFrame(0)
+    setCheckStamp('pending')
   }
 
   function checkIn() {
     if (state.checkedIn) return
+    vibrateSuccess()
     setState((s) => ({
       ...s,
       checkedIn: true,
@@ -52,25 +132,26 @@ export default function App() {
   }
 
   function completeMission() {
+    vibrateSuccess()
     setState((s) => {
-      if (s.missionDone) return { ...s, screen: 'ingredients' }
+      if (s.missionDone) {
+        return { ...s, screen: 'ingredients', guideStep: syncGuide('ingredients', s.guideStep) }
+      }
       const reward = MISSION.reward
       return {
         ...s,
         missionDone: true,
         screen: 'ingredients',
         guideStep: syncGuide('ingredients', s.guideStep),
-        ingredients: {
-          ...s.ingredients,
-          [reward]: s.ingredients[reward] + 1,
-        },
+        ingredients: { ...s.ingredients, [reward]: s.ingredients[reward] + 1 },
         ecoJam: s.ecoJam + 30,
       }
     })
   }
 
-  function makeSoup() {
-    if (totalIngredients < 2) return
+  function startBrew() {
+    if (totalIngredients < 2 || state.screen === 'brewing') return
+    vibrateTap()
     setState((s) => {
       const next = { ...s.ingredients }
       let removed = 0
@@ -86,28 +167,280 @@ export default function App() {
         soupMade: true,
         ecoJam: s.ecoJam + 80,
         almangPoints: s.almangPoints + 500,
-        screen: 'soup',
-        guideStep: syncGuide('soup', s.guideStep),
+        screen: 'brewing',
       }
     })
   }
 
-  function pullGacha() {
-    if (state.gachaDone || state.ecoJam < 100) return
-    const prize = GACHA_PRIZES[Math.floor(Math.random() * GACHA_PRIZES.length)]
-    setState((s) => ({
-      ...s,
-      ecoJam: s.ecoJam - 100,
-      gachaDone: true,
-      gachaPrize: prize,
-      almangPoints: s.almangPoints + (prize.includes('200') ? 200 : 0),
-      screen: 'gacha',
-      guideStep: syncGuide('gacha', s.guideStep),
-    }))
+  function startGacha() {
+    if (state.gachaDone || state.ecoJam < 100 || state.screen === 'gachaPull') return
+    vibrateTap()
+    setState((s) => ({ ...s, screen: 'gachaPull' }))
   }
 
+  function onTab(id: (typeof MAIN_TABS)[number]['id']) {
+    if (state.screen === 'brewing' || state.screen === 'gachaPull') return
+    if (id === 'home') go('home')
+    else if (id === 'ingredients') go('ingredients')
+    else if (id === 'gacha') go('gacha')
+    else if (id === 'recipes') go('recipes')
+    else go('profile')
+  }
+
+  let title = '제로스트'
+  let body: ReactNode = null
+  let note = ''
+  let primary: Cta | null = null
+
+  if (state.screen === 'intro') {
+    title = '제로스트'
+    note = '시연 생략: 로그인·온보딩·지도·관리자 검수·실서버·SNS 공유'
+    body = (
+      <>
+        <img src="/brand/login-cauldron.png" alt="" className="hero" />
+        <p className="lead">
+          미션 → 재료 → 마녀스프 → 보상
+          <br />
+          핵심 루프만 짧게 시연해요
+        </p>
+      </>
+    )
+    primary = { label: '시연 시작하기', onClick: () => go('home') }
+  }
+
+  if (state.screen === 'home') {
+    title = '홈'
+    note = '시연 생략: 주변 상점 지도 · 주간 미션 요약 · 환경 이야기 카드 · 푸시 알림'
+    const progressSrc = state.checkedIn
+      ? state.missionDone
+        ? '/brand/home/progress_excited.png'
+        : '/brand/home/progress_mid.png'
+      : '/brand/home/progress_wait.png'
+    body = (
+      <>
+        <div className="hero-stage">
+          <img src="/brand/home_hero.png" alt="" className="hero wide" />
+        </div>
+        <div className="home-mascot-row">
+          <img src={progressSrc} alt="" className="home-mascot" />
+          <img src="/brand/home/deco_sparkle.png" alt="" className="home-sparkle" />
+        </div>
+        <ResourceStrip state={state} />
+        <div className="card">
+          <div className="card-row">
+            <div className="stamp-slot">
+              <img
+                src="/brand/home/stamp_pending.png"
+                alt=""
+                className={`stamp-layer ${checkStamp === 'pending' ? 'show' : ''}`}
+              />
+              <img
+                src="/brand/home/stamp_progress.png"
+                alt=""
+                className={`stamp-layer ${checkStamp === 'progress' ? 'show' : ''}`}
+              />
+              <img
+                src="/brand/home/stamp_done.png"
+                alt=""
+                className={`stamp-layer ${checkStamp === 'done' ? 'show' : ''}`}
+              />
+            </div>
+            <div>
+              <strong>오늘의 출석</strong>
+              <p>{state.checkedIn ? '출석 완료 · 브로콜리 +1' : '출석하고 재료를 받아보세요'}</p>
+            </div>
+          </div>
+        </div>
+        <div className="card">
+          <div className="card-row">
+            <img src={MISSION.image} alt="" className="thumb" />
+            <div>
+              <strong>오늘의 미션</strong>
+              <p>{MISSION.title}</p>
+            </div>
+          </div>
+        </div>
+      </>
+    )
+    primary = state.checkedIn
+      ? { label: '미션 보러가기', onClick: () => go('missions') }
+      : { label: '출석하기', onClick: checkIn }
+  }
+
+  if (state.screen === 'missions') {
+    title = '미션'
+    note = '시연 생략: 특별·공동 미션 · 미션 잠금 · 검수 대기 상태'
+    body = (
+      <div className="card">
+        <img src={MISSION.image} alt="" className="mission-art" />
+        <strong>{MISSION.title}</strong>
+        <p>{MISSION.desc}</p>
+        <p className="muted">
+          보상:{' '}
+          <img src={INGREDIENT_META[MISSION.reward].src} alt="" className="inline-emoji" />{' '}
+          {INGREDIENT_META[MISSION.reward].label}
+        </p>
+        {state.missionDone ? <p className="ok">완료했어요</p> : null}
+      </div>
+    )
+    primary = state.missionDone
+      ? { label: '제작으로 이동', onClick: () => go('ingredients') }
+      : { label: '사진 인증하기', onClick: () => go('verify') }
+  }
+
+  if (state.screen === 'verify') {
+    title = '인증'
+    note = '시연 생략: 실제 카메라 · 관리자 승인 · 갤러리 금지 강제'
+    body = (
+      <div className="camera">
+        <div className="viewfinder">
+          <img src="/brand/emoji/camera.png" alt="" className="cam-icon" />
+          <span>시연용 카메라</span>
+          <small>실제 앱은 갤러리 없이 즉시 촬영만 허용해요</small>
+        </div>
+      </div>
+    )
+    primary = { label: '촬영 완료 · 인증하기', onClick: completeMission }
+  }
+
+  if (state.screen === 'ingredients' || state.screen === 'brewing') {
+    title = state.screen === 'brewing' ? '제작 중' : '제작'
+    note =
+      state.screen === 'brewing'
+        ? '시연: 끓이는 연출 · 실제 앱과 같은 진동 패턴'
+        : '시연 생략: 히든·전설 슬롯 · 레시피 매칭 · 실패/재뽑기'
+    const brewing = state.screen === 'brewing'
+    body = (
+      <>
+        <CauldronStage brewing={brewing} frame={brewFrame} />
+        {brewing ? (
+          <p className="stage-caption">마녀스프를 끓이는 중…</p>
+        ) : (
+          <>
+            <div className="grid">
+              {(Object.keys(INGREDIENT_META) as IngredientId[]).map((id) => (
+                <div key={id} className="ing">
+                  <img src={INGREDIENT_META[id].src} alt="" />
+                  <b>{state.ingredients[id]}</b>
+                  <small>{INGREDIENT_META[id].label}</small>
+                </div>
+              ))}
+            </div>
+            <p className="muted center">재료 2개 이상이면 마녀스프를 만들 수 있어요</p>
+          </>
+        )}
+      </>
+    )
+    primary = brewing
+      ? { label: '끓이는 중…', onClick: () => undefined, disabled: true }
+      : {
+          label: '마녀스프 만들기',
+          onClick: startBrew,
+          disabled: totalIngredients < 2,
+        }
+  }
+
+  if (state.screen === 'soup') {
+    title = '스프 완성'
+    note = '시연 생략: SNS 공유 보상 · 레시피 도감 등록 연출'
+    body = (
+      <>
+        <img src="/brand/beginner_green.png" alt="" className="hero" />
+        <div className="card celebrate">
+          <strong>마녀스프가 완성됐어요</strong>
+          <div className="reward-row">
+            <span>
+              <img src="/brand/eco_jam.png" alt="" /> 에코잼 +80
+            </span>
+            <span>
+              <img src="/brand/almang_point.png" alt="" /> 알맹P +500
+            </span>
+          </div>
+        </div>
+      </>
+    )
+    primary = {
+      label: state.gachaDone ? '마이에서 확인' : '가챠 돌리기',
+      onClick: () => {
+        if (state.gachaDone) go('profile')
+        else go('gacha')
+      },
+    }
+  }
+
+  if (state.screen === 'gacha' || state.screen === 'gachaPull') {
+    title = '가챠'
+    const pulling = state.screen === 'gachaPull'
+    note = pulling
+      ? '시연: 뽑기 연출 · 실제 앱과 같은 진동 패턴'
+      : '시연 생략: 실패 연출 풀세트 · 확률 고지 모달 · 공유 보상'
+    body = (
+      <>
+        <GachaStage
+          pulling={pulling}
+          frame={gachaFrame}
+          done={state.gachaDone}
+          prize={state.gachaPrize}
+        />
+        <div className="card">
+          <div className="card-row">
+            <img src="/brand/eco_jam.png" alt="" className="thumb" />
+            <div>
+              <strong>에코잼 가챠</strong>
+              <p>100개로 한 번 뽑을 수 있어요 · 보유 {state.ecoJam}</p>
+            </div>
+          </div>
+          {!pulling && state.gachaDone ? <p className="ok">결과: {state.gachaPrize}</p> : null}
+        </div>
+      </>
+    )
+    primary = pulling
+      ? { label: '뽑는 중…', onClick: () => undefined, disabled: true }
+      : state.gachaDone
+        ? { label: '마이에서 확인', onClick: () => go('profile') }
+        : { label: '뽑기', onClick: startGacha, disabled: state.ecoJam < 100 }
+  }
+
+  if (state.screen === 'recipes') {
+    title = '레시피'
+    note = '시연 생략: 히든·전설 잠금 · 주간 로테이션 전체'
+    body = (
+      <>
+        <img src="/brand/beginner_green.png" alt="" className="hero" />
+        <div className="card">
+          <strong>이번 주 공개 레시피</strong>
+          <p>초보 그린 스프 · 시연에서는 열람만 가능해요</p>
+        </div>
+      </>
+    )
+    primary = { label: '제작으로 이동', onClick: () => go('ingredients') }
+  }
+
+  if (state.screen === 'profile') {
+    title = '마이'
+    note = '시연 생략: 탄소 절감량 · 내역 전체 · 설정 · 알맹 포인트 정산'
+    body = (
+      <>
+        <ResourceStrip state={state} large />
+        <div className="card">
+          <strong>시연에서 확인한 루프</strong>
+          <ol className="loop">
+            <li className={state.checkedIn || state.missionDone ? 'done' : ''}>출석·미션</li>
+            <li className={totalIngredients > 0 || state.soupMade ? 'done' : ''}>재료 수집</li>
+            <li className={state.soupMade ? 'done' : ''}>마녀스프</li>
+            <li className={state.gachaDone ? 'done' : ''}>가챠·보상</li>
+          </ol>
+        </div>
+      </>
+    )
+    primary = { label: '홈으로', onClick: () => go('home') }
+  }
+
+  const showChrome = state.screen !== 'intro'
+  const busy = state.screen === 'brewing' || state.screen === 'gachaPull'
+
   return (
-    <div className="phone">
+    <div className="page">
       <header className="guide">
         <div className="guide-top">
           <span className="badge">발표 시연</span>
@@ -121,224 +454,80 @@ export default function App() {
         <p>{tip}</p>
       </header>
 
-      <main className="stage">
-        {state.screen === 'intro' && (
-          <section className="screen intro">
-            <img src="/brand/login-cauldron.png" alt="" className="hero" />
-            <h1>제로스트</h1>
-            <p className="lead">
-              미션 → 재료 → 마녀스프 → 보상
-              <br />
-              루프를 모바일에서 짧게 체험해요
-            </p>
-            <p className="muted">발표용 데모 · 일부 기능만 포함 · 데이터는 이 기기에만 저장</p>
-            <button type="button" className="cta" onClick={() => go('home')}>
-              시연 시작하기
-            </button>
-          </section>
-        )}
+      <div className="device">
+        <div className="device-speaker" aria-hidden />
+        <div className="device-screen">
+          <div className="status-bar">
+            <span>9:41</span>
+            <span>제로스트</span>
+            <span>LTE</span>
+          </div>
 
-        {state.screen === 'home' && (
-          <section className="screen">
-            <h2>홈</h2>
-            <img src="/brand/mascot-carrot.png" alt="" className="hero sm" />
-            <div className="card">
-              <strong>오늘의 출석</strong>
-              <p>{state.checkedIn ? '출석 완료 · 브로콜리 +1, 에코잼 +10' : '탭해서 출석하고 재료를 받아보세요'}</p>
+          <div className={`app-shell ${showChrome ? '' : 'intro-shell'}`}>
+            {showChrome ? <h1 className="screen-title">{title}</h1> : null}
+
+            <div className={`content ${state.screen === 'intro' ? 'intro' : ''}`}>
+              {body}
+              {note ? <p className="footnote">{note}</p> : null}
+            </div>
+
+            <div className="cta-dock">
               <button
                 type="button"
                 className="cta"
-                disabled={state.checkedIn}
-                onClick={checkIn}
+                disabled={!primary || primary.disabled || busy}
+                onClick={() => primary?.onClick()}
               >
-                {state.checkedIn ? '출석 완료' : '출석하기'}
+                {primary?.label ?? ' '}
               </button>
             </div>
-            <div className="card">
-              <strong>오늘의 미션</strong>
-              <p>{MISSION.title}</p>
-              <button type="button" className="cta secondary" onClick={() => go('missions')}>
-                미션 보러가기
-              </button>
-            </div>
-            <Stats state={state} />
-          </section>
-        )}
 
-        {state.screen === 'missions' && (
-          <section className="screen">
-            <h2>미션</h2>
-            <img src="/brand/hero-mission.png" alt="" className="hero sm" />
-            <div className="card">
-              <strong>{MISSION.title}</strong>
-              <p>{MISSION.desc}</p>
-              <p className="muted">보상: {INGREDIENT_META[MISSION.reward].emoji} 재료 1개</p>
-              {state.missionDone ? (
-                <>
-                  <p className="ok">이미 완료했어요</p>
-                  <button type="button" className="cta" onClick={() => go('ingredients')}>
-                    제작으로 이동
-                  </button>
-                </>
-              ) : (
-                <button type="button" className="cta" onClick={() => go('verify')}>
-                  사진 인증하기
-                </button>
-              )}
-            </div>
-            <button type="button" className="ghost" onClick={() => go('home')}>
-              홈으로
-            </button>
-          </section>
-        )}
-
-        {state.screen === 'verify' && (
-          <section className="screen">
-            <h2>인증</h2>
-            <div className="camera">
-              <div className="viewfinder">
-                <span>시연용 카메라</span>
-                <small>실제 앱은 갤러리 업로드 없이 즉시 촬영만 허용</small>
-              </div>
-            </div>
-            <button type="button" className="cta" onClick={completeMission}>
-              촬영 완료 · 인증하기
-            </button>
-            <button type="button" className="ghost" onClick={() => go('missions')}>
-              뒤로
-            </button>
-          </section>
-        )}
-
-        {state.screen === 'ingredients' && (
-          <section className="screen">
-            <h2>제작 · 재료</h2>
-            <img src="/brand/hero-soup.png" alt="" className="hero sm" />
-            <div className="grid">
-              {(Object.keys(INGREDIENT_META) as IngredientId[]).map((id) => (
-                <div key={id} className="ing">
-                  <span>{INGREDIENT_META[id].emoji}</span>
-                  <b>{state.ingredients[id]}</b>
-                  <small>{INGREDIENT_META[id].label}</small>
-                </div>
-              ))}
-            </div>
-            <p className="muted">재료 2개 이상이면 마녀스프를 만들 수 있어요</p>
-            <button
-              type="button"
-              className="cta"
-              disabled={totalIngredients < 2}
-              onClick={makeSoup}
-            >
-              마녀스프 만들기
-            </button>
-            <Nav
-              onHome={() => go('home')}
-              onGacha={() => go('gacha')}
-              onProfile={() => go('profile')}
-            />
-          </section>
-        )}
-
-        {state.screen === 'soup' && (
-          <section className="screen">
-            <h2>스프 완성</h2>
-            <img src="/brand/hero-party.png" alt="" className="hero" />
-            <div className="card celebrate">
-              <strong>마녀스프가 완성됐어요</strong>
-              <p>에코잼 +80 · 알맹 포인트 +500</p>
-            </div>
-            <button
-              type="button"
-              className="cta"
-              onClick={() => {
-                if (state.ecoJam >= 100 && !state.gachaDone) pullGacha()
-                else go('gacha')
-              }}
-            >
-              가챠 돌리기
-            </button>
-            <button type="button" className="ghost" onClick={() => go('profile')}>
-              마이로 이동
-            </button>
-          </section>
-        )}
-
-        {state.screen === 'gacha' && (
-          <section className="screen">
-            <h2>가챠</h2>
-            <img src="/brand/hero-gacha.png" alt="" className="hero sm" />
-            <div className="card">
-              <p>에코잼 100개로 한 번 뽑을 수 있어요</p>
-              <p className="muted">보유 에코잼: {state.ecoJam}</p>
-              {state.gachaDone ? (
-                <p className="ok">결과: {state.gachaPrize}</p>
-              ) : (
-                <button
-                  type="button"
-                  className="cta"
-                  disabled={state.ecoJam < 100}
-                  onClick={pullGacha}
-                >
-                  뽑기
-                </button>
-              )}
-            </div>
-            <button type="button" className="cta secondary" onClick={() => go('profile')}>
-              마이에서 확인
-            </button>
-          </section>
-        )}
-
-        {state.screen === 'profile' && (
-          <section className="screen">
-            <h2>마이</h2>
-            <Stats state={state} big />
-            <div className="card">
-              <strong>시연에서 확인한 루프</strong>
-              <ol className="loop">
-                <li className={state.checkedIn || state.missionDone ? 'done' : ''}>출석·미션</li>
-                <li className={totalIngredients > 0 || state.soupMade ? 'done' : ''}>재료 수집</li>
-                <li className={state.soupMade ? 'done' : ''}>마녀스프</li>
-                <li className={state.gachaDone ? 'done' : ''}>가챠·보상</li>
-              </ol>
-            </div>
-            <button type="button" className="cta" onClick={reset}>
-              다시 시연하기
-            </button>
-            <Nav
-              onHome={() => go('home')}
-              onGacha={() => go('gacha')}
-              onProfile={() => go('profile')}
-            />
-          </section>
-        )}
-      </main>
-
-      {state.screen !== 'intro' && (
-        <nav className="tabbar">
-          <button type="button" className={state.screen === 'ingredients' || state.screen === 'soup' ? 'on' : ''} onClick={() => go('ingredients')}>제작</button>
-          <button type="button" className={state.screen === 'gacha' ? 'on' : ''} onClick={() => go('gacha')}>가챠</button>
-          <button type="button" className={state.screen === 'home' || state.screen === 'missions' || state.screen === 'verify' ? 'on' : ''} onClick={() => go('home')}>홈</button>
-          <button type="button" className={state.screen === 'profile' ? 'on' : ''} onClick={() => go('profile')}>마이</button>
-        </nav>
-      )}
+            {showChrome ? (
+              <nav className="tabbar" aria-label="메인 탭">
+                {MAIN_TABS.map((tab) => {
+                  const on = activeTab === tab.id
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      className={on ? 'on' : ''}
+                      disabled={busy}
+                      onClick={() => onTab(tab.id)}
+                    >
+                      <img
+                        src={tdsIconUrl(tab.icon)}
+                        alt=""
+                        className="tab-icon"
+                        style={{ opacity: on ? 1 : 0.45 }}
+                      />
+                      <span>{tab.label}</span>
+                    </button>
+                  )
+                })}
+              </nav>
+            ) : null}
+          </div>
+        </div>
+      </div>
     </div>
   )
 }
 
-function Stats({ state, big }: { state: DemoState; big?: boolean }) {
+function ResourceStrip({ state, large }: { state: DemoState; large?: boolean }) {
   return (
-    <div className={`stats ${big ? 'big' : ''}`}>
+    <div className={`stats ${large ? 'large' : ''}`}>
       <div>
+        <img src="/brand/eco_jam.png" alt="" />
         <small>에코잼</small>
         <b>{state.ecoJam}</b>
       </div>
       <div>
+        <img src="/brand/almang_point.png" alt="" />
         <small>알맹P</small>
         <b>{state.almangPoints}</b>
       </div>
       <div>
+        <img src="/brand/emoji/soup.png" alt="" />
         <small>재료</small>
         <b>{Object.values(state.ingredients).reduce((a, b) => a + b, 0)}</b>
       </div>
@@ -346,20 +535,91 @@ function Stats({ state, big }: { state: DemoState; big?: boolean }) {
   )
 }
 
-function Nav({
-  onHome,
-  onGacha,
-  onProfile,
-}: {
-  onHome: () => void
-  onGacha: () => void
-  onProfile: () => void
-}) {
+/** 레이어 고정 — src 교체 없이 opacity/회전만 변경 */
+function CauldronStage({ brewing, frame }: { brewing: boolean; frame: number }) {
+  const glowPulse = brewing ? 0.45 + (frame % 3) * 0.2 : 0
+  const sparklePulse = brewing ? (frame % 2 === 0 ? 0.85 : 0.35) : 0
   return (
-    <div className="row">
-      <button type="button" className="ghost" onClick={onHome}>홈</button>
-      <button type="button" className="ghost" onClick={onGacha}>가챠</button>
-      <button type="button" className="ghost" onClick={onProfile}>마이</button>
+    <div className={`cauldron-stage ${brewing ? 'brewing' : ''}`}>
+      <img src="/brand/craft/cauldron_base.png" alt="" className="layer z1" />
+      <img
+        src="/brand/craft/soup_normal.png"
+        alt=""
+        className="layer z2"
+        style={{ opacity: brewing ? 1 : 0 }}
+      />
+      <img
+        src="/brand/craft/glow_normal.png"
+        alt=""
+        className="layer z3"
+        style={{ opacity: glowPulse }}
+      />
+      <img
+        src="/brand/craft/sparkle_normal.png"
+        alt=""
+        className="layer z4"
+        style={{ opacity: sparklePulse }}
+      />
+      <img
+        src="/brand/craft/stir_stick.png"
+        alt=""
+        className={`layer z5 stick ${brewing ? 'spin' : 'idle'}`}
+        style={brewing ? { transform: `rotate(${frame * 30}deg)` } : undefined}
+      />
+    </div>
+  )
+}
+
+/**
+ * 가챠 슬롯 1개 고정.
+ * 프레임: 0~3 pulling, 4 bang-a, 5 bang-b, 6+ bang-c
+ */
+function GachaStage({
+  pulling,
+  frame,
+  done,
+}: {
+  pulling: boolean
+  frame: number
+  done: boolean
+  prize: string | null
+}) {
+  let active = '/brand/hero-gacha.png'
+  let shake = false
+  if (pulling) {
+    if (frame < 4) {
+      active = '/brand/gacha/gacha-pulling-art.png'
+      shake = true
+    } else if (frame === 4) active = GACHA_BANGS[0]
+    else if (frame === 5) active = GACHA_BANGS[1]
+    else active = GACHA_BANGS[2]
+  } else if (done) {
+    active = GACHA_BANGS[0]
+  }
+
+  return (
+    <div className="gacha-stage">
+      <div className="gacha-slot">
+        <img
+          src="/brand/hero-gacha.png"
+          alt=""
+          className={`gacha-layer ${!pulling && !done ? 'show' : ''}`}
+        />
+        <img
+          src="/brand/gacha/gacha-pulling-art.png"
+          alt=""
+          className={`gacha-layer ${pulling && frame < 4 ? 'show' : ''} ${shake ? 'shake' : ''}`}
+        />
+        {GACHA_BANGS.map((src, i) => (
+          <img
+            key={src}
+            src={src}
+            alt=""
+            className={`gacha-layer ${active === src ? 'show' : ''}`}
+          />
+        ))}
+      </div>
+      {pulling ? <p className="stage-caption">두근두근 뽑는 중…</p> : null}
     </div>
   )
 }
