@@ -350,10 +350,13 @@ export default function App() {
     note = '시연 생략: 실제 카메라 · 관리자 승인 · 갤러리 금지 강제'
     body = (
       <div className="camera">
-        <div className="viewfinder">
-          <img src="/brand/emoji/camera.png" alt="" className="cam-icon" />
-          <span>시연용 카메라</span>
-          <small>실제 앱은 갤러리 없이 즉시 촬영만 허용해요</small>
+        <div className="viewfinder photo">
+          <img
+            src="/brand/missions/tumbler-photo.png"
+            alt="텀블러 사용 인증 사진"
+            className="viewfinder-photo"
+          />
+          <span className="viewfinder-caption">촬영 완료 · 텀블러 사용</span>
         </div>
       </div>
     )

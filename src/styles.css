@@ -399,6 +399,31 @@ body {
 }
 
 .cam-icon { width: 40px; height: 40px; object-fit: contain; }
+
+.viewfinder.photo {
+  position: relative;
+  padding: 0;
+  overflow: hidden;
+  border-style: solid;
+}
+
+.viewfinder-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.viewfinder-caption {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  background: rgba(0, 0, 0, 0.55);
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
 .viewfinder span { font-weight: 700; }
 .viewfinder small { opacity: 0.75; font-size: 12px; line-height: 1.4; }
 
